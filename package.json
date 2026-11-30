@@ -98,7 +98,7 @@
     "@11ty/eleventy": "4.0.0-alpha.12",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.1",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "chalk": "^6.0.1",
     "cheerio": "^1.2.0",
     "entities": "^9.0.0",
