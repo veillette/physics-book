@@ -120,7 +120,7 @@
     "sharp": "^0.35.5",
     "simple-git": "^4.1.0",
     "vitest": "^5.1.1",
-    "lint-staged": "^17.6.1",
+    "lint-staged": "^17.6.3",
     "pdf-lib": "^1.17.1"
   },
   "lint-staged": {
