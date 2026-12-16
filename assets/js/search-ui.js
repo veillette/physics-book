@@ -21,23 +21,10 @@ class SearchUI {
    * Initialize the search UI
    * Creates search input and results container
    */
-  init() {
-    if (this.isInitialized) {
-      return;
-    }
-
-    // Wait for book-summary to be ready
-    const checkInterval = setInterval(() => {
-      const bookSummary = document.querySelector('.book-summary');
-      if (bookSummary) {
-        clearInterval(checkInterval);
-        this.createSearchUI(bookSummary);
-        this.isInitialized = true;
-      }
-    }, 100);
-
-    // Timeout after 5 seconds
-    setTimeout(() => clearInterval(checkInterval), 5000);
+  init(bookSummary) {
+    if (this.isInitialized) return;
+    this.createSearchUI(bookSummary);
+    this.isInitialized = true;
   }
 
   /**
@@ -132,7 +119,7 @@ class SearchUI {
    * Perform search and display results
    * @param {string} query - The search query
    */
-  performSearch(query) {
+  async performSearch(query) {
     if (!query || query.length < 2) {
       this.clearResults();
       return;
@@ -141,7 +128,13 @@ class SearchUI {
     // Check if search is ready
     if (!searchManager.ready()) {
       this.showMessage('Search is loading... Please wait.');
-      return;
+      const loaded = await searchManager.init();
+      if (query !== this.searchInput.value.trim() || this.resultsContainer.style.display === 'none')
+        return;
+      if (!loaded) {
+        this.showMessage('Search could not load. Check your connection and try typing again.');
+        return;
+      }
     }
 
     // Perform search
@@ -232,6 +225,7 @@ class SearchUI {
    * Clear search results
    */
   clearResults() {
+    clearTimeout(this.debounceTimer);
     this.resultsContainer.style.display = 'none';
     this.resultsContainer.innerHTML = '';
   }
@@ -240,21 +234,12 @@ class SearchUI {
    * Hide search results
    */
   hideResults() {
+    clearTimeout(this.debounceTimer);
     this.resultsContainer.style.display = 'none';
   }
 }
 
 // Create singleton instance
 const searchUI = new SearchUI();
-
-// Initialize when DOM is ready
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    // Wait a bit for book-viewer to set up the layout
-    setTimeout(() => searchUI.init(), 500);
-  });
-} else {
-  setTimeout(() => searchUI.init(), 500);
-}
 
 export default searchUI;

@@ -11,13 +11,10 @@
  * - Real-time search as you type
  */
 
-// Import self-hosted MiniSearch for full offline PWA support
-import MiniSearch from './minisearch.js';
-
 class SearchManager {
   constructor() {
     this.miniSearch = null;
-    this.documents = [];
+    this.pending = null;
     this.isReady = false;
     // Derive base URL dynamically from window.Book.rootUrl (set by Eleventy in head.njk)
     // Pages: '/physics-book/' | Vercel: '/'
@@ -32,9 +29,21 @@ class SearchManager {
    * Initialize the search index
    * Loads and deserializes the search_index.json file
    */
-  async init() {
+  init() {
+    if (this.isReady) return Promise.resolve(true);
+    if (this.pending) return this.pending;
+    this.pending = this.loadIndex().finally(() => {
+      this.pending = null;
+    });
+    return this.pending;
+  }
+
+  async loadIndex() {
     try {
-      const response = await fetch(`${this.baseUrl}search_index.json`);
+      const [{ default: MiniSearch }, response] = await Promise.all([
+        import('./minisearch.js'),
+        fetch(`${this.baseUrl}search_index.json`),
+      ]);
 
       if (!response.ok) {
         throw new Error(`Failed to load search index: ${response.status}`);
@@ -43,13 +52,11 @@ class SearchManager {
       const data = await response.json();
 
       // Load MiniSearch instance from serialized data
-      // Note: loadJSON expects the raw JSON object, not a stringified version
       this.miniSearch = MiniSearch.loadJS(data.index, {
         fields: ['title', 'content'],
         storeFields: ['title', 'url', 'preview'],
       });
 
-      this.documents = data.documents;
       this.isReady = true;
 
       return true;
@@ -80,8 +87,7 @@ class SearchManager {
 
       // Limit results and enrich with document data
       return results.slice(0, maxResults).map(result => {
-        const doc = this.documents.find(d => d.id === result.id);
-        const rawUrl = doc?.url || result.url || '';
+        const rawUrl = result.url || '';
         const base = this.baseUrl.endsWith('/') ? this.baseUrl : `${this.baseUrl}/`;
         const url =
           rawUrl.startsWith('/') && rawUrl.startsWith(base)
@@ -90,9 +96,9 @@ class SearchManager {
 
         return {
           id: result.id,
-          title: doc?.title || result.title,
+          title: result.title,
           url,
-          preview: doc?.preview || result.preview,
+          preview: result.preview,
           score: result.score,
         };
       });
@@ -138,15 +144,6 @@ class SearchManager {
 
 // Create and export singleton instance
 const searchManager = new SearchManager();
-
-// Auto-initialize on load
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => {
-    searchManager.init();
-  });
-} else {
-  searchManager.init();
-}
 
 // Export for use in other modules
 export default searchManager;

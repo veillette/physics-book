@@ -1,6 +1,6 @@
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import LinkChecker from '../scripts/check-links.js';
 import { getLineNumber } from '../scripts/lib/parser.js';
 
@@ -14,6 +14,24 @@ describe('LinkChecker', () => {
     checker = new LinkChecker({
       baseDir: path.join(__dirname, '..'),
     });
+  });
+
+  describe('external warnings', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each([403, 404, 405, 503])(
+      'reports live and cached HTTP %i failures without errors',
+      async status => {
+        const link = { url: 'https://example.org/missing', line: 7 };
+        const fetchMock = vi.fn().mockResolvedValue({ ok: false, status });
+        vi.stubGlobal('fetch', fetchMock);
+        await checker.checkExternalLink(link, 'lesson.md');
+        await checker.checkExternalLink(link, 'other.md');
+        expect(checker.stats).toMatchObject({ brokenLinks: 0, warnings: 2, cachedLinks: 1 });
+        expect(checker.warnings[0]).toContain(`lesson.md:7 - HTTP ${status}`);
+        expect(checker.warnings[1]).toContain(link.url);
+      }
+    );
   });
 
   describe('extractLinks', () => {

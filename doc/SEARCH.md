@@ -63,11 +63,15 @@ the results. Styles live in `assets/css/theme.css`.
 
 ## Offline Cache
 
-`sw.njk` includes the search index, self-hosted MiniSearch, and both search modules
-in its core cache. It serves the index from cache first, falling back to the
-network when absent. A new service-worker cache version replaces the old cache
-on activation. When publishing changes that require a fresh cached index, update
-`CACHE_VERSION` in `sw.njk`.
+The viewer initializes the search box when it creates the sidebar. The first
+query of at least two characters loads MiniSearch and the index. Concurrent
+queries share the same request. Typing again retries a failed load.
+
+Each Eleventy build generates a new worker cache version. The worker precaches
+the search modules and MiniSearch, then caches the index on first use. Search
+works offline after a successful search under the current worker version.
+Visited pages use a separate cache across builds. The worker checks the network
+first for page requests and falls back to saved pages when offline.
 
 The worker covers `/physics-book/` on GitHub Pages and `/` on Vercel. It requires
 HTTPS or localhost and must be enabled in the browser.

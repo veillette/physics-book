@@ -254,6 +254,11 @@ class LinkChecker {
     return /^https?:\/\//.test(url);
   }
 
+  warnExternal(link, filePath, reason) {
+    this.warnings.push(`${filePath}:${link.line} - ${reason}: ${link.url}`);
+    this.stats.warnings++;
+  }
+
   async checkExternalLink(link, filePath) {
     const { url } = link;
 
@@ -261,8 +266,12 @@ class LinkChecker {
     if (this.checkedUrls.has(url)) {
       const cached = this.checkedUrls.get(url);
       this.stats.cachedLinks++;
-      if (!cached.success && !cached.isNetworkError) {
-        this.addBrokenLink(link, filePath, cached.error);
+      if (cached.blocked || !cached.success) {
+        this.warnExternal(
+          link,
+          filePath,
+          cached.blocked ? 'HTTP 403 (likely bot-blocked)' : cached.error
+        );
       }
       return;
     }
@@ -297,12 +306,11 @@ class LinkChecker {
       // link: report it as a warning so it does not fail the check.
       if (response.status === 403) {
         this.checkedUrls.set(url, { success: true, blocked: true, timestamp: Date.now() });
-        this.warnings.push(`${filePath}:${link.line} - HTTP 403 (likely bot-blocked): ${url}`);
-        this.stats.warnings++;
+        this.warnExternal(link, filePath, 'HTTP 403 (likely bot-blocked)');
         return;
       }
 
-      if (!response.ok && response.status !== 405) {
+      if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }
 
@@ -339,12 +347,7 @@ class LinkChecker {
         timestamp: Date.now(),
       });
 
-      if (!isNetworkError) {
-        this.addBrokenLink(link, filePath, errorMessage);
-      } else {
-        this.warnings.push(`${filePath}:${link.line} - Network issue: ${url}`);
-        this.stats.warnings++;
-      }
+      this.warnExternal(link, filePath, errorMessage);
     }
   }
 
@@ -461,7 +464,7 @@ class LinkChecker {
     }
 
     if (this.stats.brokenLinks === 0) {
-      printSuccess(`All links are working! (${this.stats.totalLinks} checked)`);
+      printSuccess(`No broken internal links. (${this.stats.totalLinks} checked)`);
     } else {
       console.log(chalk.red(`\n❌ Found ${this.stats.brokenLinks} broken links:\n`));
 
@@ -490,6 +493,7 @@ class LinkChecker {
 
     if (this.warnings.length > 0) {
       console.log(chalk.yellow(`\n⚠️  ${this.warnings.length} warnings`));
+      for (const warning of this.warnings) console.log(chalk.yellow(`   ${warning}`));
     }
 
     printDivider();
@@ -504,7 +508,7 @@ if (isMain)
     name: 'check-links',
     description: `Validates internal and external links in markdown files:
 - Checks for broken internal links
-- Validates external URL accessibility
+- Reports external URL failures as warnings
 - Caches results for faster runs`,
     flags: {
       timeout: {

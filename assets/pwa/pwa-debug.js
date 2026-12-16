@@ -134,8 +134,9 @@
   window.pwaDebug = {
     clearCaches: async () => {
       const cacheNames = await caches.keys();
-      await Promise.all(cacheNames.map(name => caches.delete(name)));
-      console.log('All caches cleared');
+      const bookCaches = cacheNames.filter(name => name.startsWith('physics-book-'));
+      await Promise.all(bookCaches.map(name => caches.delete(name)));
+      console.log('Physics book caches cleared');
       location.reload();
     },
 

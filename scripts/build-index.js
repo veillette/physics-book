@@ -117,21 +117,10 @@ class SearchIndexBuilder {
     miniSearch.addAll(this.documents);
 
     // Serialize the index
-    const indexData = {
-      index: miniSearch.toJSON(),
-      documents: this.documents.map(doc => ({
-        id: doc.id,
-        title: doc.title,
-        url: doc.url,
-        preview: doc.preview,
-      })),
-    };
-
-    // Write to file
+    const serialized = JSON.stringify({ index: miniSearch.toJSON() });
     const outputPath = path.resolve(sitePath, this.outputFile);
-    writeFile(outputPath, JSON.stringify(indexData));
-
-    this.printResults(outputPath, JSON.stringify(indexData).length);
+    writeFile(outputPath, serialized);
+    this.printResults(outputPath, Buffer.byteLength(serialized));
     return this.stats.errors === 0;
   }
 

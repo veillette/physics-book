@@ -13,8 +13,10 @@ it('writes relative search URLs into a custom absolute build directory', async (
     );
     expect(await buildSearchIndex({ siteDir, silent: true })).toBe(true);
     const data = JSON.parse(readFileSync(path.join(siteDir, 'search_index.json'), 'utf8'));
-    expect(data.documents).toHaveLength(1);
-    expect(data.documents[0].url).toBe('lesson.html');
+    expect(data).not.toHaveProperty('documents');
+    expect(Object.values(data.index.storedFields)).toEqual([
+      expect.objectContaining({ url: 'lesson.html' }),
+    ]);
   } finally {
     rmSync(siteDir, { recursive: true, force: true });
   }

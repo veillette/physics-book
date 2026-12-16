@@ -1,3 +1,4 @@
+import searchUI from './search-ui.js';
 import { BookConfig } from '../js/book-config.js';
 import { removeTrailingSlash, addTrailingSlash, mdToHtmlFix } from '../js/util.js';
 import { getIcon } from '../js/icons.js';
@@ -66,6 +67,7 @@ function parser() {
   const resizeHandle = document.createElement('div');
   resizeHandle.className = 'resize-handle';
   bookSummary.appendChild(resizeHandle);
+  searchUI.init(bookSummary);
 
   // Load saved sidebar width from localStorage
   const savedWidth = localStorage.getItem('sidebarWidth');

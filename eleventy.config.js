@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createMarkdown } from './lib/eleventy/markdown.js';
 import { buildSearchIndex } from './scripts/build-index.js';
 import { SummaryParser } from './scripts/parse-summary.js';
@@ -13,6 +14,7 @@ export default function (eleventyConfig) {
   // rather than .gitignore (which would also drop tracked things we DO build). Eleventy
   // always ignores node_modules regardless.
   eleventyConfig.setUseGitIgnore(false);
+  eleventyConfig.addGlobalData('cacheVersion', () => randomUUID());
 
   // Custom markdown-it stack (math passthrough, IAL attrs, Kramdown slugs,
   // containers, deflist, footnotes). Shared with the pipeline tests.

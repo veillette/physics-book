@@ -3,7 +3,7 @@ permalink: /sw.js
 eleventyExcludeFromCollections: true
 ---
 // Service Worker for Physics Book PWA
-const CACHE_VERSION = '2026-10-21-search';
+const CACHE_VERSION = '{{ cacheVersion }}';
 const CACHE_NAME = `physics-book-${CACHE_VERSION}`;
 const BASE_URL = '{{ "/" | url }}';
 
@@ -37,137 +37,88 @@ const CORE_CACHE_FILES = [
   `${BASE_URL}assets/icon/icon-512x512.png`,
   `${BASE_URL}assets/image/cover2.png`,
   `${BASE_URL}assets/image/favicon.ico`,
-  `${BASE_URL}search_index.json`,
+  `${BASE_URL}assets/js/figure-animations.js`,
+  `${BASE_URL}assets/js/animated-figure-names.js`,
 ];
 
 // Fallback pages
 const OFFLINE_PAGE = `${BASE_URL}assets/pwa/offline.html`;
 const FALLBACK_PAGE = `${BASE_URL}index.html`;
 
-// Install event - cache core files
+// Keep visited lessons across deployments. Always revalidate them online.
+const PAGE_CACHE = 'physics-book-pages';
+
 self.addEventListener('install', event => {
-  console.log('Service Worker: Installing...');
-
   event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then(cache => {
-        console.log('Service Worker: Caching core files');
-        return cache.addAll(CORE_CACHE_FILES);
-      })
-      .then(() => {
-        console.log('Service Worker: Core files cached successfully');
-        return self.skipWaiting(); // Force activation
-      })
-      .catch(error => {
-        console.error('Service Worker: Failed to cache core files:', error);
-      })
-  );
-});
-
-// Activate event - clean up old caches
-self.addEventListener('activate', event => {
-  console.log('Service Worker: Activating...');
-
-  event.waitUntil(
-    caches
-      .keys()
-      .then(cacheNames => {
-        return Promise.all(
-          cacheNames.map(name => {
-            if (name !== CACHE_NAME) {
-              console.log('Service Worker: Deleting old cache:', name);
-              return caches.delete(name);
-            }
-          })
-        );
-      })
-      .then(() => {
-        console.log('Service Worker: Activated successfully');
-        return self.clients.claim(); // Take control immediately
-      })
-  );
-});
-
-// Fetch event - serve from cache with network fallback
-self.addEventListener('fetch', event => {
-  // Skip non-GET requests
-  if (event.request.method !== 'GET') {
-    return;
-  }
-
-  // Skip external requests (CDNs, etc.)
-  if (!event.request.url.startsWith(self.location.origin)) {
-    return;
-  }
-
-  // Cache First strategy for search index (for offline support)
-  if (event.request.url.includes('search_index.json')) {
-    event.respondWith(
-      caches.match(event.request).then(cachedResponse => {
-        if (cachedResponse) {
-          console.log('Service Worker: Serving search index from cache');
-          return cachedResponse;
-        }
-        // Fallback to network if not cached
-        return fetch(event.request).then(response => {
-          if (response && response.status === 200) {
-            const responseToCache = response.clone();
-            caches.open(CACHE_NAME).then(cache => {
-              cache.put(event.request, responseToCache);
-            });
-          }
-          return response;
-        });
-      })
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(event.request).then(cachedResponse => {
-      // Return cached version if available
-      if (cachedResponse) {
-        console.log('Service Worker: Serving from cache:', event.request.url);
-        return cachedResponse;
-      }
-
-      // Otherwise fetch from network
-      return fetch(event.request)
-        .then(response => {
-          // Don't cache non-successful responses
-          if (!response || response.status !== 200 || response.type !== 'basic') {
-            return response;
-          }
-
-          // Cache successful responses for future use
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then(cache => {
-            cache.put(event.request, responseToCache);
-          });
-
-          return response;
-        })
-        .catch(() => {
-          console.log('Service Worker: Network failed, trying offline fallback');
-
-          // For navigation requests, return offline page
-          if (
-            event.request.destination === 'document' ||
-            event.request.headers.get('Accept').includes('text/html')
-          ) {
-            // Try offline page first, then fallback page
-            return caches
-              .match(OFFLINE_PAGE)
-              .then(response => response || caches.match(FALLBACK_PAGE));
-          }
-
-          // For other requests, just fail silently
-          return new Response('Offline - Resource not available', {
-            status: 503,
-            statusText: 'Service Unavailable',
-          });
-        });
+    caches.open(CACHE_NAME).then(async cache => {
+      // Reject installation on failure so the working version stays active.
+      await cache.addAll(CORE_CACHE_FILES.map(url => new Request(url, { cache: 'reload' })));
+      await self.skipWaiting();
     })
   );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys().then(async names => {
+      const obsolete = names.filter(
+        name => name.startsWith('physics-book-') && name !== CACHE_NAME && name !== PAGE_CACHE
+      );
+      await Promise.all(obsolete.map(name => caches.delete(name)));
+      await self.clients.claim();
+    })
+  );
+});
+
+async function serve(event, isPage) {
+  const { request } = event;
+  const cache = await caches.open(isPage ? PAGE_CACHE : CACHE_NAME);
+  if (!isPage) {
+    const hit = await cache.match(request);
+    if (hit) return hit;
+  }
+
+  let response;
+  try {
+    response = await fetch(request, { cache: 'no-cache' });
+  } catch {
+    if (isPage) {
+      const core = await caches.open(CACHE_NAME);
+      const fallback =
+        (await cache.match(request)) ||
+        (await core.match(request)) ||
+        (await core.match(OFFLINE_PAGE)) ||
+        (await core.match(FALLBACK_PAGE));
+      if (fallback) return fallback;
+    }
+    return new Response('Offline - Resource not available', { status: 503 });
+  }
+
+  if (response.status === 200 && response.type === 'basic') {
+    // Stream the response immediately while the worker finishes the cache write.
+    event.waitUntil(
+      cache.put(request, response.clone()).catch(error => {
+        console.warn('Unable to cache resource', error);
+      })
+    );
+  }
+  return response;
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  const url = new URL(request.url);
+  if (
+    request.method !== 'GET' ||
+    url.origin !== self.location.origin ||
+    !url.pathname.startsWith(BASE_URL)
+  ) {
+    return;
+  }
+
+  // The viewer fetches lessons and the table of contents as XHTML.
+  const isPage =
+    request.mode === 'navigate' ||
+    /text\/html|application\/xhtml\+xml/i.test(request.headers.get('Accept') || '');
+  event.respondWith(serve(event, isPage));
 });

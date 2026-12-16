@@ -162,7 +162,8 @@ npm run fix:equations                # Alias for --fix
 
 ### check-links.js
 
-Validates all links (internal and external) in markdown files.
+Checks internal and external links in Markdown files. Broken internal links fail
+the check. External failures appear as warnings and do not block CI.
 
 ```bash
 npm run check:links              # Standard check
